@@ -1,4 +1,5 @@
 use base64::{engine::general_purpose::STANDARD, Engine as _};
+use crate::event_bridge;
 use crate::runtime::run_blocking;
 use rand::Rng;
 use serde::{Deserialize, Serialize};
@@ -9,7 +10,7 @@ use std::io::Read;
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Manager};
 
 const CONFIG_RELATIVE_PATH: &str = ".emdash/config.json";
 const DEFAULT_VERSION: i64 = 1;
@@ -109,7 +110,7 @@ fn now_ms() -> i64 {
 }
 
 fn emit_runner_event(app: &AppHandle, event: Value) {
-  let _ = app.emit("run:event", event);
+  event_bridge::emit_global(app, "run:event", event);
 }
 
 fn default_port() -> ResolvedContainerPortConfig {

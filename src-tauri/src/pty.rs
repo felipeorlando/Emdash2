@@ -6,7 +6,9 @@ use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use tauri::{AppHandle, Emitter, State, Window};
+use tauri::{AppHandle, State, Window};
+
+use crate::event_bridge;
 
 #[derive(Clone)]
 struct PtyHandle {
@@ -20,7 +22,7 @@ pub struct PtyState {
   inner: Arc<Mutex<HashMap<String, PtyHandle>>>,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[allow(dead_code)]
 pub struct PtyStartArgs {
@@ -134,11 +136,10 @@ fn build_command_chain(command: Option<&str>, shell_path: &str) -> Option<String
   Some(format!("{cmd}; exec '{escaped_shell}' -il"))
 }
 
-#[tauri::command]
-pub fn pty_start(
-  window: Window,
+pub fn pty_start_for_scope(
   app: AppHandle,
-  state: State<PtyState>,
+  state: &PtyState,
+  scope: String,
   args: PtyStartArgs,
 ) -> Result<Value, String> {
   if std::env::var("EMDASH_DISABLE_PTY").map(|v| v == "1").unwrap_or(false) {
@@ -150,7 +151,7 @@ pub fn pty_start(
   {
     let guard = state.inner.lock().unwrap();
     if guard.contains_key(&id) {
-      let _ = app.emit_to(window.label(), "pty:started", json!({ "id": id }));
+      event_bridge::emit_window(&app, &scope, "pty:started", json!({ "id": id }));
       return Ok(json!({ "ok": true }));
     }
   }
@@ -219,7 +220,7 @@ pub fn pty_start(
 
   state.inner.lock().unwrap().insert(id.clone(), handle);
 
-  let label = window.label().to_string();
+  let label = scope.clone();
   let data_event = format!("pty:data:{}", &id);
   let app_handle = app.clone();
   std::thread::spawn(move || {
@@ -230,7 +231,7 @@ pub fn pty_start(
         Ok(0) => break,
         Ok(n) => {
           let chunk = String::from_utf8_lossy(&buf[..n]).to_string();
-          let _ = app_handle.emit_to(&label, &data_event, chunk);
+          event_bridge::emit_window(&app_handle, &label, &data_event, json!(chunk));
         }
         Err(_) => break,
       }
@@ -238,7 +239,7 @@ pub fn pty_start(
   });
 
   let exit_event = format!("pty:exit:{}", &id);
-  let exit_label = window.label().to_string();
+  let exit_label = scope.clone();
   let exit_state = state.inner.clone();
   let exit_app = app.clone();
   let exit_id = id.clone();
@@ -253,19 +254,29 @@ pub fn pty_start(
       .as_ref()
       .and_then(|s| s.signal())
       .map(|s| s.to_string());
-    let _ = exit_app.emit_to(
+    event_bridge::emit_window(
+      &exit_app,
       &exit_label,
       &exit_event,
       json!({ "exitCode": exit_code, "signal": signal }),
     );
   });
 
-  let _ = app.emit_to(window.label(), "pty:started", json!({ "id": id }));
+  event_bridge::emit_window(&app, &scope, "pty:started", json!({ "id": id }));
   Ok(json!({ "ok": true }))
 }
 
 #[tauri::command]
-pub fn pty_input(state: State<PtyState>, id: String, data: String) -> Result<(), String> {
+pub fn pty_start(
+  window: Window,
+  app: AppHandle,
+  state: State<PtyState>,
+  args: PtyStartArgs,
+) -> Result<Value, String> {
+  pty_start_for_scope(app, &state, window.label().to_string(), args)
+}
+
+pub fn pty_input_for_state(state: &PtyState, id: String, data: String) -> Result<(), String> {
   let handle = state.inner.lock().unwrap().get(&id).cloned();
   if let Some(handle) = handle {
     let mut writer = handle.writer.lock().unwrap();
@@ -276,7 +287,11 @@ pub fn pty_input(state: State<PtyState>, id: String, data: String) -> Result<(),
 }
 
 #[tauri::command]
-pub fn pty_resize(state: State<PtyState>, id: String, cols: u16, rows: u16) -> Result<(), String> {
+pub fn pty_input(state: State<PtyState>, id: String, data: String) -> Result<(), String> {
+  pty_input_for_state(&state, id, data)
+}
+
+pub fn pty_resize_for_state(state: &PtyState, id: String, cols: u16, rows: u16) -> Result<(), String> {
   let handle = state.inner.lock().unwrap().get(&id).cloned();
   if let Some(handle) = handle {
     let master = handle.master.lock().unwrap();
@@ -293,13 +308,22 @@ pub fn pty_resize(state: State<PtyState>, id: String, cols: u16, rows: u16) -> R
 }
 
 #[tauri::command]
-pub fn pty_kill(state: State<PtyState>, id: String) -> Result<(), String> {
+pub fn pty_resize(state: State<PtyState>, id: String, cols: u16, rows: u16) -> Result<(), String> {
+  pty_resize_for_state(&state, id, cols, rows)
+}
+
+pub fn pty_kill_for_state(state: &PtyState, id: String) -> Result<(), String> {
   let handle = state.inner.lock().unwrap().get(&id).cloned();
   if let Some(handle) = handle {
     let mut killer = handle.killer.lock().unwrap();
     let _ = killer.kill();
   }
   Ok(())
+}
+
+#[tauri::command]
+pub fn pty_kill(state: State<PtyState>, id: String) -> Result<(), String> {
+  pty_kill_for_state(&state, id)
 }
 
 #[tauri::command]

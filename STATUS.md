@@ -1,7 +1,7 @@
 # Web/VPS fork status, Emdash2
 
 Repo: `https://github.com/mweinbach/Emdash2`
-Current branch: `web-fork/phase-0-audit`
+Current branch: `web-fork/phase-1-web-server`
 
 ## Objective
 
@@ -15,13 +15,21 @@ Port Emdash2 toward a browser/VPS deployment while keeping the desktop Tauri app
   - [x] Map frontend invoke usage through `platformBridge.ts`
   - [x] Inspect Ghostty terminal stream path
   - [x] Write `AUDIT.md`
-- [ ] Phase 1, Axum HTTP + WS server behind web feature flag
+- [x] Phase 1, Axum HTTP + WS server behind web feature flag
 - [ ] Phase 2, Browser Vite target + `@tauri-apps/api` invoke shim
 - [ ] Phase 3, Dockerfile + docker-compose + deploy docs
 - [ ] Phase 4, Smoke test and blocker pass
 - [ ] Final integration branch `web-fork/integration`
 
 ## Milestones
+
+### 2026-04-24 UTC, Phase 1 web server seam completed
+- Created branch `web-fork/phase-1-web-server`
+- Added an additive Rust `web-server` feature with Axum HTTP + WebSocket transport in `src-tauri/src/web.rs`
+- Added a shared event bridge in `src-tauri/src/event_bridge.rs` so Tauri events can also flow to browser clients without replacing desktop behavior
+- Refactored PTY startup into reusable helpers so web RPC can reuse the existing PTY runtime logic
+- Added upstream update strategy documentation in `docs/web-fork-upstream-sync.md`
+- Added `upstream` git remote alias pointing at `https://github.com/mweinbach/Emdash2.git`
 
 ### 2026-04-24 UTC, Phase 0 audit completed
 - Safely pivoted the working repo from `generalaction/emdash` to `mweinbach/Emdash2`
@@ -33,11 +41,7 @@ Port Emdash2 toward a browser/VPS deployment while keeping the desktop Tauri app
 
 ## Notes for next phase
 
-- Prefer reusing existing Rust functions and wrapping them with axum routes rather than rewriting command logic.
-- Preserve `window.desktopAPI` for renderer compatibility.
-- Use WS for PTY and other async events, especially:
-  - `pty:started`
-  - `pty:data:{id}`
-  - `pty:exit:{id}`
-  - `browser:view:event`
-  - auth / run / preview events
+- Phase 1 deliberately exposes a small replayable web seam first: app info, settings, PTY RPC, snapshots, terminal theme, and WS event fanout.
+- Preserve `window.desktopAPI` for renderer compatibility, and have the browser path call the new `/rpc/:name` + `/ws` transport centrally from `platformBridge.ts`.
+- Reuse the shared event bridge instead of adding browser-only event plumbing in scattered files.
+- Keep desktop-only behavior additive, with explicit no-op or unsupported responses where browser parity would be misleading.

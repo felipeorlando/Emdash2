@@ -9,8 +9,9 @@ use std::sync::{
   Arc, Mutex,
 };
 use std::time::{Duration, Instant};
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Manager};
 
+use crate::event_bridge;
 use crate::runtime::run_blocking;
 use crate::settings;
 use crate::worktree::{self, WorktreeCreateFromBranchArgs, WorktreeState};
@@ -77,7 +78,7 @@ struct TokenResponse {
 }
 
 fn emit(app: &AppHandle, event: &str, payload: Value) {
-  let _ = app.emit(event, payload);
+  event_bridge::emit_global(app, event, payload);
 }
 
 fn run_command(command: &str, args: &[&str], cwd: Option<&Path>) -> Result<String, String> {
