@@ -1,0 +1,8 @@
+node_modules
+.git
+.gitignore
+dist
+docs/.next
+docs/node_modules
+src-tauri/target
+docker-compose*.override.yml
