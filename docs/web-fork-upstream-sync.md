@@ -34,9 +34,9 @@ git remote set-url upstream https://github.com/mweinbach/Emdash2.git
 - `main`: local mirror of upstream default branch
 - `web-fork/phase-0-audit`: audit-only foundation
 - `web-fork/phase-1-web-server`: additive Rust web transport seam
-- `web-fork/phase-2-browser-bridge`: browser renderer transport work
-- `web-fork/phase-3-deploy`: container and VPS deployment work
-- `web-fork/phase-4-smoke`: final smoke tests and blocker pass
+- `web-fork/phase-2-browser-target`: browser renderer transport work
+- `web-fork/phase-3-vps-deploy`: container and VPS deployment work
+- `web-fork/phase-4-smoke-test`: final smoke tests and blocker pass
 - `web-fork/integration`: local branch that merges the completed phase branches
 
 Rules:
@@ -58,13 +58,13 @@ git reset --hard upstream/main
 git checkout web-fork/phase-1-web-server
 git rebase main
 
-git checkout web-fork/phase-2-browser-bridge
+git checkout web-fork/phase-2-browser-target
 git rebase main
 
-git checkout web-fork/phase-3-deploy
+git checkout web-fork/phase-3-vps-deploy
 git rebase main
 
-git checkout web-fork/phase-4-smoke
+git checkout web-fork/phase-4-smoke-test
 git rebase main
 ```
 

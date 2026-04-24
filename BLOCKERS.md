@@ -2,7 +2,10 @@
 
 ## Active blockers
 
-None at the end of Phase 1.
+- Local Tauri build validation is currently blocked on this host because `cargo check` fails before app compilation with missing system package metadata for `glib-2.0` via `pkg-config`.
+  - Observed on 2026-04-24 UTC in `src-tauri/` for both `cargo check` and `cargo check --features web-server`.
+  - Error summary: `The system library glib-2.0 required by crate glib-sys was not found`.
+  - Impact: I could verify repo cleanliness, branch/commit hygiene, and the additive feature-flag seam, but I could not fully confirm the desktop Tauri build on this machine until the host has the required GTK/GLib development packages or equivalent `PKG_CONFIG_PATH`.
 
 ## Watchlist
 

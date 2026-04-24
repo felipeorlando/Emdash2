@@ -16,12 +16,20 @@ Port Emdash2 toward a browser/VPS deployment while keeping the desktop Tauri app
   - [x] Inspect Ghostty terminal stream path
   - [x] Write `AUDIT.md`
 - [x] Phase 1, Axum HTTP + WS server behind web feature flag
-- [ ] Phase 2, Browser Vite target + `@tauri-apps/api` invoke shim
+- [x] Phase 2, Browser Vite target + `@tauri-apps/api` invoke shim
 - [ ] Phase 3, Dockerfile + docker-compose + deploy docs
 - [ ] Phase 4, Smoke test and blocker pass
 - [ ] Final integration branch `web-fork/integration`
 
 ## Milestones
+
+### 2026-04-24 UTC, Phase 2 browser target completed
+- Created branch `web-fork/phase-2-browser-target`
+- Added a web runtime path in `src/renderer/lib/platformBridge.ts` that sends supported invoke calls to `POST /rpc/:name` and subscribes to `/ws?scope=web`
+- Added browser-focused Vite scripts and output paths in `package.json` and `vite.config.ts`
+- Added a Vite dev proxy for `/rpc`, `/ws`, and `/health` so browser development can target the additive Rust web server without changing desktop behavior
+- Confirmed `bun run type-check`, `bun run build:renderer`, and `bun run build:web`
+- Desktop Rust validation on this host remains blocked by missing `glib-2.0` pkg-config metadata, documented in `BLOCKERS.md`
 
 ### 2026-04-24 UTC, Phase 1 web server seam completed
 - Created branch `web-fork/phase-1-web-server`

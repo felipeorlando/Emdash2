@@ -56,6 +56,12 @@ const warned = new Set<string>();
 
 const noopCleanup = () => {};
 
+type WebEventPayload = {
+  scope?: string;
+  event?: string;
+  payload?: any;
+};
+
 const isTauriRuntime = () => {
   if (typeof window === 'undefined') return false;
   const win = window as any;
@@ -84,17 +90,121 @@ function mergeSettings(base: Settings, patch?: Partial<Settings>): Settings {
   return next as Settings;
 }
 
+function getWebRpcBaseUrl() {
+  const envBase = (import.meta as any)?.env?.VITE_EMDASH_RPC_BASE_URL;
+  if (typeof envBase === 'string' && envBase.trim()) {
+    return envBase.replace(/\/$/, '');
+  }
+  if (typeof window === 'undefined') return '';
+  return window.location.origin;
+}
+
+function buildWebUrl(path: string) {
+  const base = getWebRpcBaseUrl();
+  return `${base}${path}`;
+}
+
+function buildWebSocketUrl(scope?: string) {
+  const httpBase = getWebRpcBaseUrl() || (typeof window !== 'undefined' ? window.location.origin : '');
+  const url = new URL('/ws', httpBase || 'http://127.0.0.1');
+  if (scope) url.searchParams.set('scope', scope);
+  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+  return url.toString();
+}
+
+async function webInvoke<T>(command: string, payload?: Record<string, any>, scope?: string): Promise<T> {
+  const url = new URL(buildWebUrl(`/rpc/${command}`));
+  if (scope) {
+    url.searchParams.set('scope', scope);
+  }
+  const response = await fetch(url.toString(), {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify(payload ?? {}),
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new Error(data?.error || `RPC ${command} failed with ${response.status}`);
+  }
+  return data as T;
+}
+
+function createWebEventClient() {
+  let socket: WebSocket | null = null;
+  let socketUrl = '';
+  const listeners = new Map<string, Set<(payload: any) => void>>();
+
+  const notify = (eventName: string, payload: any) => {
+    const set = listeners.get(eventName);
+    if (!set) return;
+    for (const listener of set) {
+      try {
+        listener(payload);
+      } catch {}
+    }
+  };
+
+  const connect = (scope = 'web') => {
+    const nextUrl = buildWebSocketUrl(scope);
+    if (socket && socketUrl === nextUrl && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)) {
+      return;
+    }
+    socket?.close();
+    socketUrl = nextUrl;
+    socket = new WebSocket(nextUrl);
+    socket.addEventListener('message', (event) => {
+      try {
+        const parsed: WebEventPayload = JSON.parse(String(event.data || '{}'));
+        if (!parsed?.event) return;
+        notify(parsed.event, parsed.payload);
+      } catch (error) {
+        console.warn('[web] failed to parse bridge event', error);
+      }
+    });
+    socket.addEventListener('close', () => {
+      if (listeners.size === 0) return;
+      window.setTimeout(() => connect(scope), 500);
+    });
+  };
+
+  const subscribe = (eventName: string, listener: (payload: any) => void, scope = 'web') => {
+    const set = listeners.get(eventName) ?? new Set();
+    set.add(listener);
+    listeners.set(eventName, set);
+    connect(scope);
+    return () => {
+      const current = listeners.get(eventName);
+      if (!current) return;
+      current.delete(listener);
+      if (current.size === 0) {
+        listeners.delete(eventName);
+      }
+      if (listeners.size === 0) {
+        socket?.close();
+        socket = null;
+        socketUrl = '';
+      }
+    };
+  };
+
+  return { subscribe };
+}
+
 export function installPlatformBridge() {
   if (typeof window === 'undefined') return;
   if ((window as any).desktopAPI) return;
 
   const shouldInitTauri = isTauriRuntime();
   const runtime = shouldInitTauri ? 'tauri' : 'web';
+  const webEvents = runtime === 'web' ? createWebEventClient() : null;
 
   let currentSettings: Settings = { ...DEFAULT_SETTINGS };
 
   const base: Record<string, any> = {
     __runtime: runtime,
+    __runtimeReady: runtime === 'web',
     getAppVersion: async () => 'tauri-dev',
     getRuntimeVersion: async () => 'tauri',
     getPlatform: async () => 'darwin',
@@ -264,6 +374,61 @@ export function installPlatformBridge() {
   (window as any).desktopAPI = api;
 
   const runEventUnsubscribers: Array<() => void> = [];
+
+  if (!shouldInitTauri && webEvents) {
+    (window as any).desktopAPI.getAppVersion = () => webInvoke<string>('app_get_version');
+    (window as any).desktopAPI.getRuntimeVersion = () => webInvoke<string>('app_get_runtime_version');
+    (window as any).desktopAPI.getPlatform = () => webInvoke<string>('app_get_platform');
+    (window as any).desktopAPI.getSettings = async () => {
+      const result = await webInvoke<{ success: boolean; settings: Settings }>('settings_get');
+      currentSettings = mergeSettings(DEFAULT_SETTINGS, result?.settings);
+      return { success: true, settings: currentSettings };
+    };
+    (window as any).desktopAPI.updateSettings = async (settings: Partial<Settings>) => {
+      const result = await webInvoke<{ success: boolean; settings: Settings }>('settings_update', {
+        settings,
+      });
+      currentSettings = mergeSettings(DEFAULT_SETTINGS, result?.settings);
+      return { success: true, settings: currentSettings };
+    };
+    (window as any).desktopAPI.ptyStart = (opts: {
+      id: string;
+      cwd?: string;
+      shell?: string;
+      command?: string;
+      env?: Record<string, string>;
+      cols?: number;
+      rows?: number;
+      autoApprove?: boolean;
+      initialPrompt?: string;
+      skipResume?: boolean;
+    }) => webInvoke('pty_start', { args: opts }, 'web');
+    (window as any).desktopAPI.ptyInput = (args: { id: string; data: string }) => {
+      webInvoke('pty_input', args, 'web').catch(() => {});
+    };
+    (window as any).desktopAPI.ptyResize = (args: { id: string; cols: number; rows: number }) => {
+      webInvoke('pty_resize', args, 'web').catch(() => {});
+    };
+    (window as any).desktopAPI.ptyKill = (id: string) => {
+      webInvoke('pty_kill', { id }, 'web').catch(() => {});
+    };
+    (window as any).desktopAPI.onPtyData = (id: string, listener: (data: string) => void) =>
+      webEvents.subscribe(`pty:data:${id}`, listener, 'web');
+    (window as any).desktopAPI.ptyGetSnapshot = (args: { id: string }) =>
+      webInvoke('pty_snapshot_get', args, 'web');
+    (window as any).desktopAPI.ptySaveSnapshot = (args: { id: string; payload: any }) =>
+      webInvoke('pty_snapshot_save', args, 'web');
+    (window as any).desktopAPI.ptyClearSnapshot = (args: { id: string }) =>
+      webInvoke('pty_snapshot_clear', args, 'web');
+    (window as any).desktopAPI.onPtyExit = (
+      id: string,
+      listener: (info: { exitCode: number; signal?: number }) => void
+    ) => webEvents.subscribe(`pty:exit:${id}`, listener, 'web');
+    (window as any).desktopAPI.onPtyStarted = (listener: (data: { id: string }) => void) =>
+      webEvents.subscribe('pty:started', listener, 'web');
+    (window as any).desktopAPI.terminalGetTheme = () => webInvoke('terminal_get_theme', {}, 'web');
+    return;
+  }
 
   if (shouldInitTauri) {
     void Promise.all([
