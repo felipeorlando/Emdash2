@@ -13,7 +13,9 @@ use std::sync::{
 };
 use std::thread;
 use std::time::Duration;
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Manager};
+
+use crate::event_bridge;
 
 #[derive(Default)]
 pub struct HostPreviewState {
@@ -37,7 +39,7 @@ struct PackageJson {
 }
 
 fn emit_event(app: &AppHandle, payload: Value) {
-  let _ = app.emit("preview:host:event", payload);
+  event_bridge::emit_global(app, "preview:host:event", payload);
 }
 
 fn detect_package_manager(dir: &Path) -> &'static str {

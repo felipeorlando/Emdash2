@@ -4,6 +4,7 @@ mod db;
 mod browser;
 mod container;
 mod debug;
+mod event_bridge;
 mod fs;
 mod github;
 mod git;
@@ -19,9 +20,11 @@ mod settings;
 mod system_env;
 mod storage;
 mod terminal_snapshots;
+#[cfg(feature = "web-server")]
+mod web;
 mod worktree;
 
-use tauri::{Emitter, Manager};
+use tauri::Manager;
 
 use serde_json::{json, Value};
 use std::fs::OpenOptions;
@@ -115,7 +118,8 @@ fn main() {
             message: err.clone(),
             db_path: db_path.clone(),
           });
-          let _ = app.handle().emit(
+          event_bridge::emit_global(
+            &app.handle(),
             "db:init-error",
             json!({ "message": err, "dbPath": db_path }),
           );
@@ -130,6 +134,11 @@ fn main() {
       app.manage(worktree::WorktreeState::new());
       app.manage(container::ContainerState::new());
       app.manage(browser::BrowserViewState::new());
+      app.manage(event_bridge::WebEventBus::new());
+      #[cfg(feature = "web-server")]
+      if let Some(config) = web::WebServerConfig::from_env() {
+        web::launch(app.handle().clone(), config);
+      }
       Ok(())
     })
     .invoke_handler(tauri::generate_handler![

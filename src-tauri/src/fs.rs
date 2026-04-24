@@ -1,8 +1,8 @@
 use serde_json::{json, Value};
+use crate::event_bridge;
 use crate::runtime::run_blocking;
 use std::fs;
 use std::path::{Path, PathBuf};
-use tauri::Emitter;
 
 const DEFAULT_IGNORES: &[&str] = &[
   ".git",
@@ -117,7 +117,7 @@ fn list_files(root: &Path, include_dirs: bool, max_entries: usize) -> Vec<Value>
 }
 
 fn emit_plan_event(app: &tauri::AppHandle, payload: Value) {
-  let _ = app.emit("plan:event", payload);
+  event_bridge::emit_global(app, "plan:event", payload);
 }
 
 #[tauri::command]

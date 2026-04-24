@@ -1,0 +1,27 @@
+services:
+  emdash-api:
+    build:
+      context: .
+      target: app-runtime
+    environment:
+      EMDASH_WEB_SERVER_BIND: 0.0.0.0:8787
+      XDG_CONFIG_HOME: /var/lib/emdash/config
+      XDG_DATA_HOME: /var/lib/emdash/data
+      # Optional, pin the DB file if you want a stable explicit path.
+      # EMDASH_DB_FILE: /var/lib/emdash/data/emdash.sqlite3
+    volumes:
+      - emdash-data:/var/lib/emdash
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      target: web-static
+    depends_on:
+      - emdash-api
+    ports:
+      - "8080:80"
+    restart: unless-stopped
+
+volumes:
+  emdash-data:

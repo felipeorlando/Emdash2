@@ -2,7 +2,9 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
 use tauri::webview::{PageLoadEvent, WebviewBuilder};
-use tauri::{AppHandle, Emitter, Manager, Webview, WebviewUrl, Window};
+use tauri::{AppHandle, Manager, Webview, WebviewUrl, Window};
+
+use crate::event_bridge;
 
 const BROWSER_VIEW_LABEL: &str = "browser-preview";
 
@@ -36,7 +38,7 @@ pub struct BrowserLoadArgs {
 }
 
 fn emit_event(app: &AppHandle, payload: Value) {
-  let _ = app.emit("browser:view:event", payload);
+  event_bridge::emit_global(app, "browser:view:event", payload);
 }
 
 fn rect_from_bounds(bounds: &BrowserBounds) -> tauri::Rect {

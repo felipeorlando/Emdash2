@@ -7,7 +7,9 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Manager};
+
+use crate::event_bridge;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -424,7 +426,7 @@ pub async fn providers_get_statuses(
         };
         state.set(id, status.clone());
         let payload = json!({ "providerId": id, "status": status });
-        let _ = app.emit("provider:status-updated", payload);
+        event_bridge::emit_global(&app, "provider:status-updated", payload);
       }
     }
 
