@@ -1,7 +1,7 @@
 # Web/VPS fork status, Emdash2
 
 Repo: `https://github.com/mweinbach/Emdash2`
-Current branch: `web-fork/phase-1-web-server`
+Current branch: `web-fork/phase-3-vps-deploy`
 
 ## Objective
 
@@ -17,11 +17,27 @@ Port Emdash2 toward a browser/VPS deployment while keeping the desktop Tauri app
   - [x] Write `AUDIT.md`
 - [x] Phase 1, Axum HTTP + WS server behind web feature flag
 - [x] Phase 2, Browser Vite target + `@tauri-apps/api` invoke shim
-- [ ] Phase 3, Dockerfile + docker-compose + deploy docs
-- [ ] Phase 4, Smoke test and blocker pass
+- [x] Phase 3, Dockerfile + docker-compose + deploy docs
+- [x] Phase 4, Smoke test and blocker pass
 - [ ] Final integration branch `web-fork/integration`
 
 ## Milestones
+
+### 2026-04-24 UTC, Phase 4 smoke test and blocker pass
+- Ran `bun run type-check`: **pass** (0 errors)
+- Ran `bun run lint`: **pass** (0 errors, 650 pre-existing warnings from upstream)
+- Ran `bun run build:web`: **pass** (~34s, output in `dist/web/`)
+- Docker build not validated — Docker not available on this host; documented in `BLOCKERS.md`
+- Local `cargo check` still blocked by missing `glib-2.0`; container builds remain the intended path
+- Updated `BLOCKERS.md` with resolved checks and new blocker entries
+
+### 2026-04-24 UTC, Phase 3 VPS deployment artifacts committed
+- Created branch `web-fork/phase-3-vps-deploy`
+- Added `Dockerfile` with multi-stage build: `web-builder`, `rust-builder`, `app-runtime`, `web-static`
+- Added `docker-compose.yml` with two-service stack (`emdash-api` + `web` nginx)
+- Added `docker/nginx.conf` for SPA static hosting with RPC/WS reverse proxy
+- Added `.dockerignore` to keep build context lean
+- Updated `DEPLOY.md` with complete deployment documentation, topology, env vars, and caveats
 
 ### 2026-04-24 UTC, Phase 2 browser target completed
 - Created branch `web-fork/phase-2-browser-target`
@@ -47,9 +63,10 @@ Port Emdash2 toward a browser/VPS deployment while keeping the desktop Tauri app
 - Audited PTY and Ghostty stream path in `src-tauri/src/pty.rs` and `src/renderer/terminal/TerminalSessionManager.ts`
 - Wrote `AUDIT.md`
 
-## Notes for next phase
+## Notes for integration
 
-- Phase 1 deliberately exposes a small replayable web seam first: app info, settings, PTY RPC, snapshots, terminal theme, and WS event fanout.
-- Preserve `window.desktopAPI` for renderer compatibility, and have the browser path call the new `/rpc/:name` + `/ws` transport centrally from `platformBridge.ts`.
-- Reuse the shared event bridge instead of adding browser-only event plumbing in scattered files.
-- Keep desktop-only behavior additive, with explicit no-op or unsupported responses where browser parity would be misleading.
+- Phases 0–3 are linear: each branch builds on the previous one. The integration branch merges the final phase branch (`web-fork/phase-3-vps-deploy`) into `main`.
+- All web/VPS additions are additive — desktop Tauri behavior is preserved.
+- The web transport exposes a focused command subset: app info, settings, PTY control, snapshots, terminal theme, and event streaming.
+- Multi-user auth/session isolation is not yet implemented; the current stack is single-user / trusted-network only.
+- See `BLOCKERS.md` for remaining issues and `DEPLOY.md` for deployment instructions.
